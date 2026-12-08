@@ -60,6 +60,7 @@ void Trellis::Init() {
       throw runtime_error("ERROR model in cached trellis " + cached_trellis_->model()->name() + " not the same as mine " + hmm_->name());
   }
 
+  n_count_cols_ = 0;
   traceback_table_pointer_ = nullptr;
   viterbi_log_probs_pointer_ = nullptr;
   forward_log_probs_pointer_ = nullptr;
@@ -69,6 +70,37 @@ void Trellis::Init() {
   ending_viterbi_log_prob_ = -INFINITY;
   ending_viterbi_pointer_ = -1;
   ending_forward_log_prob_ = -INFINITY;
+}
+
+// ----------------------------------------------------------------------------------------
+void Trellis::CountSymbols() {
+  Track *track(seqs_[0].track());
+  n_count_cols_ = track->alphabet_size() + 1;
+  col_counts_.assign(seqs_.GetSequenceLength() * n_count_cols_, 0);
+  for(size_t iseq = 0; iseq < seqs_.n_seqs(); ++iseq) {
+    for(size_t pos = 0; pos < seqs_.GetSequenceLength(); ++pos) {
+      uint8_t ch(seqs_[iseq].value(pos));
+      ++col_counts_[pos * n_count_cols_ + (ch == track->ambiguous_index() ? n_count_cols_ - 1 : ch)];
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------------------
+// count x logprob per symbol, same product as the seq loop in State::EmissionLogprob()
+double Trellis::EmissionLogprob(State *st, size_t pos) {
+  if(seqs_.n_seqs() < 2)
+    return st->EmissionLogprob(&seqs_, pos);
+  if(col_counts_.empty())
+    CountSymbols();
+  double logprob(0.);
+  for(size_t col = 0; col < n_count_cols_; ++col) {
+    uint32_t count(col_counts_[pos * n_count_cols_ + col]);
+    if(count == 0)
+      continue;
+    uint8_t ch(col == n_count_cols_ - 1 ? seqs_[0].track()->ambiguous_index() : col);
+    logprob = AddWithMinusInfinities(logprob, count * st->EmissionLogprob(ch));
+  }
+  return logprob;
 }
 
 // ----------------------------------------------------------------------------------------
@@ -91,7 +123,7 @@ void Trellis::MiddleViterbiVals(vector<double> *scoring_previous, vector<double>
     if(!current_states[i_st_current])  // check if transition to this state is allowed from any state through which we passed at the previous position
       continue;
 
-    double emission_val = hmm_->state(i_st_current)->EmissionLogprob(&seqs_, position);
+    double emission_val = EmissionLogprob(hmm_->state(i_st_current), position);
     if(emission_val == -INFINITY)
       continue;
 
@@ -115,7 +147,7 @@ void Trellis::MiddleForwardVals(vector<double> *scoring_previous, vector<double>
     if(!current_states[i_st_current])  // check if transition to this state is allowed from any state through which we passed at the previous position
       continue;
 
-    double emission_val = hmm_->state(i_st_current)->EmissionLogprob(&seqs_, position);
+    double emission_val = EmissionLogprob(hmm_->state(i_st_current), position);
     if(emission_val == -INFINITY)
       continue;
 
@@ -193,7 +225,7 @@ void Trellis::Viterbi() {
   for(size_t i_st_current = 0; i_st_current < hmm_->n_states(); ++i_st_current) {
     if(!(*hmm_->initial_to_states())[i_st_current])  // skip <i_st_current> if there's no transition to it from <init>
       continue;
-    double emission_val = hmm_->state(i_st_current)->EmissionLogprob(&seqs_, position);
+    double emission_val = EmissionLogprob(hmm_->state(i_st_current), position);
     double dpval = emission_val + hmm_->init_state()->transition_logprob(i_st_current);
     if(dpval == -INFINITY)
       continue;
@@ -249,7 +281,7 @@ void Trellis::Forward() {
   for(size_t i_st_current = 0; i_st_current < hmm_->n_states(); ++i_st_current) {
     if(!(*hmm_->initial_to_states())[i_st_current])  // skip <i_st_current> if there's no transition to it from <init>
       continue;
-    double emission_val = hmm_->state(i_st_current)->EmissionLogprob(&seqs_, position);
+    double emission_val = EmissionLogprob(hmm_->state(i_st_current), position);
     double dpval = emission_val + hmm_->init_state()->transition_logprob(i_st_current);
     if(dpval == -INFINITY)
       continue;

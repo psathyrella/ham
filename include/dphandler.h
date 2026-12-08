@@ -36,7 +36,7 @@ private:
   void RunKSet(Sequences &seqs, KSet kset, map<string, set<string> > &only_genes, map<KSet, double> *best_scores, map<KSet, double> *total_scores, map<KSet, map<string, string> > *best_genes);
   KSet FindPartialCacheMatch(string region, string gene, KSet kset);
   void InitCache(string gene);
-  void FillTrellis(KSet kset, Sequences query_seqs, vector<string> query_strs, string gene, string &origin);
+  void FillTrellis(KSet kset, Sequences query_seqs, vector<string> query_strs, string gene, string &origin, bool keep);
   RecoEvent FillRecoEvent(Sequences &seqs, KSet kset, map<string, string> &best_genes, double score);
   vector<string> GetQueryStrs(Sequences &seqs, KSet kset, string region);
 
