@@ -215,7 +215,7 @@ void DPHandler::PrintCachedTrellisSize() {
 }
 
 // ----------------------------------------------------------------------------------------
-void DPHandler::FillTrellis(KSet kset, Sequences query_seqs, vector<string> query_strs, string gene, string &origin) {
+void DPHandler::FillTrellis(KSet kset, Sequences query_seqs, vector<string> query_strs, string gene, string &origin, bool keep) {
 
   Trellis *cached_trellis(nullptr);
   if(!args_->no_chunk_cache()) {   // figure out if we've already got a trellis with a dp table which includes the one we're about to calculate (we should, unless this is the first kset)
@@ -245,8 +245,10 @@ void DPHandler::FillTrellis(KSet kset, Sequences query_seqs, vector<string> quer
   Trellis tmptrell(hmms_.Get(gene), query_seqs, cached_trellis);  // NOTE chunk cached trellisi don't get kept around -- we should be able to always just go back to the original one
   Trellis *trell(&tmptrell);  // convenience pointer
   if(cached_trellis == nullptr) {   // if we didn't find a suitable chunk cached trellis
-    scratch_cachefo_[gene][query_strs] = Trellis(hmms_.Get(gene), query_seqs);
-    trell = &scratch_cachefo_[gene][query_strs];
+    if(keep) {
+      scratch_cachefo_[gene][query_strs] = Trellis(hmms_.Get(gene), query_seqs);
+      trell = &scratch_cachefo_[gene][query_strs];
+    }
     origin = "scratch";
   } else {
     origin = "chunk";
@@ -442,7 +444,7 @@ void DPHandler::RunKSet(Sequences &seqs, KSet kset, map<string, set<string> > &o
 	// NOTE that we don't put anything about this gene/kset combo into the trellis caches. Which is fine now, since later we'll only need the path and score info
 	origin = "cached";
       } else {  // no exact cache match, so proceed to check for chunk caching (if that fails it'll actually calculate things)
-	FillTrellis(kset, subseqs[region], query_strs, gene, origin);
+	FillTrellis(kset, subseqs[region], query_strs, gene, origin, region != "j");  // a later j query is no prefix of a kept one, short of a repeating tail: do not keep j trellises
       }
 
       double gene_score(scores_[gene][kset]);  // convenience variable

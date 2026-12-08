@@ -53,8 +53,12 @@ public:
 
   void Dump();
 private:
+  double EmissionLogprob(State *st, size_t pos);
+  void CountSymbols();
   Model *hmm_;
   Sequences seqs_;
+  vector<uint32_t> col_counts_;  // per position, the number of seqs with each symbol (ambiguous last)
+  size_t n_count_cols_;
   int_2D *traceback_table_pointer_;  // if we have a cached trellis, this points to the cached trellis's table
   int_2D traceback_table_;  // if we have a cached trellis, this isn't initialized
 
