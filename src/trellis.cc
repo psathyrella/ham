@@ -74,6 +74,7 @@ void Trellis::Init() {
 
 // ----------------------------------------------------------------------------------------
 void Trellis::CountSymbols() {
+  assert(seqs_.n_seqs() > 0);
   Track *track(seqs_[0].track());
   n_count_cols_ = track->alphabet_size() + 1;
   col_counts_.assign(seqs_.GetSequenceLength() * n_count_cols_, 0);
