@@ -92,6 +92,7 @@ Result DPHandler::Run(vector<Sequence> seqvector, KBounds kbounds, vector<string
   }
 
   Result result(kbounds, args_->locus());
+  bool keep_d(kbounds.dmax - kbounds.dmin > 1);
 
   // loop over k_v k_d space
   double best_score(-INFINITY);
@@ -106,7 +107,7 @@ Result DPHandler::Run(vector<Sequence> seqvector, KBounds kbounds, vector<string
         continue;
       }
       KSet kset(k_v, k_d);
-      RunKSet(seqs, kset, only_genes, &best_scores, &total_scores, &best_genes);
+      RunKSet(seqs, kset, keep_d, only_genes, &best_scores, &total_scores, &best_genes);
       ++n_run;
       *total_score = AddInLogSpace(total_scores[kset], *total_score);  // sum up the probabilities for each kset, log P_tot = log \sum_i P_k_i
       if(args_->debug() == 2 && algorithm_ == "forward") printf("            %12.6f (%.1e)  tot: %12.6f\n", total_scores[kset], exp(total_scores[kset]), *total_score);
@@ -215,7 +216,7 @@ void DPHandler::PrintCachedTrellisSize() {
 }
 
 // ----------------------------------------------------------------------------------------
-void DPHandler::FillTrellis(KSet kset, Sequences query_seqs, vector<string> query_strs, string gene, string &origin) {
+void DPHandler::FillTrellis(KSet kset, Sequences query_seqs, vector<string> query_strs, string gene, string &origin, bool keep) {
 
   Trellis *cached_trellis(nullptr);
   if(!args_->no_chunk_cache()) {   // figure out if we've already got a trellis with a dp table which includes the one we're about to calculate (we should, unless this is the first kset)
@@ -245,8 +246,10 @@ void DPHandler::FillTrellis(KSet kset, Sequences query_seqs, vector<string> quer
   Trellis tmptrell(hmms_.Get(gene), query_seqs, cached_trellis);  // NOTE chunk cached trellisi don't get kept around -- we should be able to always just go back to the original one
   Trellis *trell(&tmptrell);  // convenience pointer
   if(cached_trellis == nullptr) {   // if we didn't find a suitable chunk cached trellis
-    scratch_cachefo_[gene][query_strs] = Trellis(hmms_.Get(gene), query_seqs);
-    trell = &scratch_cachefo_[gene][query_strs];
+    if(keep) {
+      scratch_cachefo_[gene][query_strs] = Trellis(hmms_.Get(gene), query_seqs);
+      trell = &scratch_cachefo_[gene][query_strs];
+    }
     origin = "scratch";
   } else {
     origin = "chunk";
@@ -402,7 +405,7 @@ void DPHandler::InitCache(string gene) {
 }
 
 // ----------------------------------------------------------------------------------------
-void DPHandler::RunKSet(Sequences &seqs, KSet kset, map<string, set<string> > &only_genes, map<KSet, double> *best_scores, map<KSet, double> *total_scores, map<KSet, map<string, string> > *best_genes) {
+void DPHandler::RunKSet(Sequences &seqs, KSet kset, bool keep_d, map<string, set<string> > &only_genes, map<KSet, double> *best_scores, map<KSet, double> *total_scores, map<KSet, map<string, string> > *best_genes) {
   map<string, Sequences> subseqs(GetSubSeqs(seqs, kset));
   (*best_scores)[kset] = -INFINITY;
   (*total_scores)[kset] = -INFINITY;  // total log prob of this kset, i.e. log(P_v * P_d * P_j), where e.g. P_v = \sum_i P(v_i k_v)
@@ -442,7 +445,8 @@ void DPHandler::RunKSet(Sequences &seqs, KSet kset, map<string, set<string> > &o
 	// NOTE that we don't put anything about this gene/kset combo into the trellis caches. Which is fine now, since later we'll only need the path and score info
 	origin = "cached";
       } else {  // no exact cache match, so proceed to check for chunk caching (if that fails it'll actually calculate things)
-	FillTrellis(kset, subseqs[region], query_strs, gene, origin);
+	bool keep(region != "j" && (region != "d" || keep_d));  // a later j query is no prefix of a kept one, short of repeats in the seqs, and neither is a later d query when k_d has one value: do not keep those trellises
+	FillTrellis(kset, subseqs[region], query_strs, gene, origin, keep);
       }
 
       double gene_score(scores_[gene][kset]);  // convenience variable
